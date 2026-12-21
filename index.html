@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>محمّل يوتيوب | TubeGrab</title>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0a0e17;--card:#121826;--line:#232c42;--txt:#e8edf7;--mut:#8b96ad;--acc:#ff2d55;--acc2:#ff7a00;--ok:#22c55e;--err:#ef4444}
+*{margin:0;padding:0;box-sizing:border-box;font-family:'Tajawal',sans-serif}
+body{background:var(--bg);color:var(--txt);min-height:100vh}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;background:radial-gradient(600px 300px at 80% -10%,rgba(255,45,85,.18),transparent),radial-gradient(500px 300px at 10% 20%,rgba(124,58,237,.15),transparent)}
+.wrap{max-width:860px;margin:0 auto;padding:24px 18px 60px;position:relative}
+header{display:flex;align-items:center;justify-content:space-between;padding:14px 0 30px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:900;font-size:20px}
+.logo .dot{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:linear-gradient(135deg,var(--acc),var(--acc2));font-size:20px}
+.gh{color:var(--mut);text-decoration:none;font-size:14px;border:1px solid var(--line);padding:8px 14px;border-radius:10px;transition:.2s}
+.gh:hover{color:var(--txt);border-color:var(--acc)}
+.hero{text-align:center;margin:26px 0 34px}
+.hero h1{font-size:clamp(28px,5vw,44px);font-weight:900;line-height:1.3}
+.hero h1 span{background:linear-gradient(90deg,var(--acc),var(--acc2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p{color:var(--mut);margin-top:10px;font-size:17px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:26px;box-shadow:0 20px 60px rgba(0,0,0,.4)}
+.tabs{display:flex;gap:8px;background:#0d1320;border:1px solid var(--line);border-radius:14px;padding:6px;margin-bottom:20px}
+.tab{flex:1;padding:12px;border:none;border-radius:10px;background:transparent;color:var(--mut);font-size:16px;font-weight:700;cursor:pointer;transition:.2s;font-family:inherit}
+.tab.active{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff}
+.field{position:relative;margin-bottom:18px}
+.field input{width:100%;padding:16px 120px 16px 16px;background:#0d1320;border:1px solid var(--line);border-radius:14px;color:var(--txt);font-size:16px;direction:ltr;text-align:left;transition:.2s;font-family:inherit}
+.field input:focus{outline:none;border-color:var(--acc)}
+.paste{position:absolute;left:8px;top:50%;transform:translateY(-50%);background:#1b2438;color:var(--txt);border:1px solid var(--line);padding:9px 14px;border-radius:10px;cursor:pointer;font-family:inherit;font-size:14px}
+.paste:hover{border-color:var(--acc)}
+.lbl{color:var(--mut);font-size:14px;margin-bottom:10px;font-weight:700}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+.chip{padding:9px 16px;border-radius:999px;border:1px solid var(--line);background:#0d1320;color:var(--mut);cursor:pointer;font-size:14px;font-weight:700;transition:.2s}
+.chip.active{border-color:var(--acc);color:#fff;background:rgba(255,45,85,.15)}
+.row{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:20px}
+.sel{flex:1;min-width:160px}
+.sel select{width:100%;padding:13px 14px;background:#0d1320;border:1px solid var(--line);border-radius:12px;color:var(--txt);font-size:15px;font-family:inherit;cursor:pointer}
+.btn{width:100%;padding:17px;border:none;border-radius:14px;cursor:pointer;background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;font-size:18px;font-weight:900;font-family:inherit;transition:.2s;display:flex;align-items:center;justify-content:center;gap:10px}
+.btn:hover{transform:translateY(-2px);box-shadow:0 12px 30px rgba(255,45,85,.35)}
+.btn:disabled{opacity:.6;cursor:wait;transform:none}
+.spin{width:20px;height:20px;border:3px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:sp .8s linear infinite;display:none}
+@keyframes sp{to{transform:rotate(360deg)}}
+.status{margin-top:16px;padding:14px 16px;border-radius:12px;font-size:15px;display:none;border:1px solid var(--line);background:#0d1320}
+.status.ok{border-color:rgba(34,197,94,.4);color:var(--ok)}
+.status.err{border-color:rgba(239,68,68,.4);color:var(--err)}
+.result{margin-top:20px;border:1px solid rgba(34,197,94,.4);border-radius:16px;padding:20px;display:none;background:rgba(34,197,94,.06)}
+.result h3{font-size:17px;margin-bottom:6px}
+.result .meta{color:var(--mut);font-size:14px;margin-bottom:14px}
+.dl{display:inline-block;padding:13px 26px;border-radius:12px;text-decoration:none;background:var(--ok);color:#04110a;font-weight:900;font-size:16px}
+.server{margin-top:18px;border:1px dashed var(--acc);border-radius:14px;padding:18px;display:none}
+.server h3{color:var(--acc);margin-bottom:8px}
+.server ol{color:var(--mut);padding-right:20px;line-height:2;font-size:14px}
+.server a{color:var(--acc2);font-weight:700}
+.feat{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin-top:34px}
+.f{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;text-align:center}
+.f .ic{font-size:26px}.f h4{margin:8px 0 4px;font-size:15px}.f p{color:var(--mut);font-size:13px}
+footer{text-align:center;color:var(--mut);font-size:13px;margin-top:40px;line-height:1.8}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo"><div class="dot">▶</div> TubeGrab</div>
+    <a class="gh" id="repoLink" target="_blank">⚙️ سيرفر التحميل</a>
+  </header>
+  <div class="hero">
+    <h1>حمّل أي فيديو من يوتيوب <span>بكل الصيغ والجودات</span></h1>
+    <p>فيديو MP4 / WEBM / MKV حتى 4K — وصوت MP3 / M4A بجودة عالية — مجاناً</p>
+  </div>
+  <div class="card">
+    <div class="tabs">
+      <button class="tab active" data-mode="video">🎥 فيديو</button>
+      <button class="tab" data-mode="audio">🎵 صوت فقط</button>
+    </div>
+    <div class="field">
+      <input id="url" type="url" placeholder="https://www.youtube.com/watch?v=..." dir="ltr">
+      <button class="paste" id="pasteBtn">📋 لصق</button>
+    </div>
+    <div id="qualityBox">
+      <div class="lbl">اختر الجودة</div>
+      <div class="chips">
+        <div class="chip active" data-q="max">أفضل جودة</div>
+        <div class="chip" data-q="2160">4K</div>
+        <div class="chip" data-q="1440">2K</div>
+        <div class="chip" data-q="1080">1080p</div>
+        <div class="chip" data-q="720">720p</div>
+        <div class="chip" data-q="480">480p</div>
+        <div class="chip" data-q="360">360p</div>
+      </div>
+    </div>
+    <div class="row">
+      <div class="sel"><div class="lbl">الصيغة</div>
+        <select id="fmt"><option value="mp4">MP4</option><option

@@ -1,0 +1,121 @@
+name: YouTube Downloader Site
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      url:
+        description: 'رابط فيديو اليوتيوب (اتركه فارغاً للنشر فقط)'
+        required: false
+        type: string
+      mode:
+        description: 'نوع الملف'
+        type: choice
+        options: ['فيديو MP4','فيديو WEBM','فيديو MKV','صوت MP3','صوت M4A']
+        default: 'فيديو MP4'
+      quality:
+        description: 'جودة الفيديو'
+        type: choice
+        options: ['أفضل جودة','2160p','1440p','1080p','720p','480p','360p']
+        default: 'أفضل جودة'
+      cookies:
+        description: 'اختياري: محتوى cookies.txt عند خطأ 403'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    env:
+      YT_URL: ${{ inputs.url || '' }}
+      MODE: ${{ inputs.mode || 'فيديو MP4' }}
+      QUALITY: ${{ inputs.quality || 'أفضل جودة' }}
+      COOKIES: ${{ inputs.cookies || '' }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v4
+
+      - name: تثبيت yt-dlp
+        if: env.YT_URL != ''
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          python3 -m pip install --upgrade pip yt-dlp
+
+      - name: تجهيز الكوكيز
+        if: env.COOKIES != ''
+        run: echo "$COOKIES" > cookies.txt
+
+      - name: تحميل الفيديو/الصوت
+        if: env.YT_URL != ''
+        run: |
+          mkdir -p out
+          CK=""; [ -f cookies.txt ] && CK="--cookies cookies.txt"
+          case "$QUALITY" in
+            2160p) H=2160;; 1440p) H=1440;; 1080p) H=1080;;
+            720p) H=720;; 480p) H=480;; 360p) H=360;; *) H="";;
+          esac
+          if [ -n "$H" ]; then FMT="bestvideo[height<=$H]+bestaudio/best[height<=$H]/best"
+          else FMT="bestvideo+bestaudio/best"; fi
+          case "$MODE" in
+            "صوت MP3")   ARGS=(-x --audio-format mp3 --audio-quality 320K);;
+            "صوت M4A")   ARGS=(-x --audio-format m4a);;
+            "فيديو WEBM") ARGS=(-f "$FMT" --merge-output-format webm);;
+            "فيديو MKV")  ARGS=(-f "$FMT" --merge-output-format mkv);;
+            *)            ARGS=(-f "$FMT" --merge-output-format mp4);;
+          esac
+          yt-dlp "${ARGS[@]}" $CK --restrict-filenames --no-playlist -o "out/media.%(ext)s" "$YT_URL" \
+            || yt-dlp "${ARGS[@]}" $CK --extractor-args "youtube:player_client=web_embedded" --restrict-filenames --no-playlist -o "out/media.%(ext)s" "$YT_URL"
+
+      - name: إنشاء Release + result.json
+        if: env.YT_URL != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          FILE=$(ls out/ 2>/dev/null | head -1)
+          if [ -z "$FILE" ]; then echo "❌ لم يتم تحميل أي ملف"; exit 1; fi
+          SIZE=$(stat -c%s "out/$FILE")
+          TITLE=$(yt-dlp --skip-download --print "%(title)s" "$YT_URL" 2>/dev/null || echo "$FILE")
+          TAG="dl-$(date +%s)"
+          gh release create "$TAG" "out/$FILE" --title "ملف $TAG" --notes "تم التحميل تلقائياً"
+          DIRECT="https://github.com/$REPO/releases/download/$TAG/$FILE"
+          DATE=$(date -Iseconds)
+          python3 - "$FILE" "$SIZE" "$DIRECT" "$TITLE" "$DATE" <<'EOF'
+import json,sys
+f,s,u,t,dt=sys.argv[1:6]
+json.dump({"title":t,"file":f,"size":int(s),"url":u,"date":dt},
+          open("result.json","w"),ensure_ascii=False)
+EOF
+          echo "🔗 الرابط المباشر: $DIRECT" >> $GITHUB_STEP_SUMMARY
+          cp result.json ./result.json
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+
+      - name: Deploy to GitHub Pages
+        id: deploy
+        uses: actions/deploy-pages@v4
+
+      - name: رابط الموقع
+        run: |
+          echo "### ✅ موقعك المباشر:" >> $GITHUB_STEP_SUMMARY
+          echo "**https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/**" >> $GITHUB_STEP_SUMMARY
