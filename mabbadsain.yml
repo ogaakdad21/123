@@ -1,4 +1,4 @@
-name: YouTube Downloader Site
+name: YouTube Downloader
 
 on:
   push:
@@ -6,23 +6,24 @@ on:
   workflow_dispatch:
     inputs:
       url:
-        description: 'رابط فيديو اليوتيوب (اتركه فارغاً للنشر فقط)'
-        required: false
+        description: 'رابط فيديو اليوتيوب'
+        required: true
         type: string
       mode:
         description: 'نوع الملف'
         type: choice
-        options: ['فيديو MP4','فيديو WEBM','فيديو MKV','صوت MP3','صوت M4A']
-        default: 'فيديو MP4'
+        options: ['video','audio']
+        default: 'video'
       quality:
-        description: 'جودة الفيديو'
+        description: 'جودة الفيديو (للفيديو فقط)'
         type: choice
-        options: ['أفضل جودة','2160p','1440p','1080p','720p','480p','360p']
-        default: 'أفضل جودة'
-      cookies:
-        description: 'اختياري: محتوى cookies.txt عند خطأ 403'
-        required: false
-        type: string
+        options: ['max','2160','1440','1080','720','480','360']
+        default: 'max'
+      format:
+        description: 'الصيغة'
+        type: choice
+        options: ['mp4','webm','mkv','mp3','opus','ogg']
+        default: 'mp4'
 
 permissions:
   contents: write
@@ -34,17 +35,17 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  download:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     env:
-      YT_URL: ${{ inputs.url || '' }}
-      MODE: ${{ inputs.mode || 'فيديو MP4' }}
-      QUALITY: ${{ inputs.quality || 'أفضل جودة' }}
-      COOKIES: ${{ inputs.cookies || '' }}
+      YT_URL: ${{ inputs.url }}
+      MODE: ${{ inputs.mode }}
+      QUALITY: ${{ inputs.quality }}
+      FORMAT: ${{ inputs.format }}
       REPO: ${{ github.repository }}
     steps:
       - name: Checkout
@@ -54,38 +55,34 @@ jobs:
         uses: actions/configure-pages@v4
 
       - name: تثبيت yt-dlp
-        if: env.YT_URL != ''
         run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg
           python3 -m pip install --upgrade pip yt-dlp
 
-      - name: تجهيز الكوكيز
-        if: env.COOKIES != ''
-        run: echo "$COOKIES" > cookies.txt
-
       - name: تحميل الفيديو/الصوت
-        if: env.YT_URL != ''
         run: |
           mkdir -p out
-          CK=""; [ -f cookies.txt ] && CK="--cookies cookies.txt"
           case "$QUALITY" in
-            2160p) H=2160;; 1440p) H=1440;; 1080p) H=1080;;
-            720p) H=720;; 480p) H=480;; 360p) H=360;; *) H="";;
+            2160) H=2160;; 1440) H=1440;; 1080) H=1080;;
+            720) H=720;; 480) H=480;; 360) H=360;; *) H="";;
           esac
-          if [ -n "$H" ]; then FMT="bestvideo[height<=$H]+bestaudio/best[height<=$H]/best"
-          else FMT="bestvideo+bestaudio/best"; fi
-          case "$MODE" in
-            "صوت MP3")   ARGS=(-x --audio-format mp3 --audio-quality 320K);;
-            "صوت M4A")   ARGS=(-x --audio-format m4a);;
-            "فيديو WEBM") ARGS=(-f "$FMT" --merge-output-format webm);;
-            "فيديو MKV")  ARGS=(-f "$FMT" --merge-output-format mkv);;
-            *)            ARGS=(-f "$FMT" --merge-output-format mp4);;
-          esac
-          yt-dlp "${ARGS[@]}" $CK --restrict-filenames --no-playlist -o "out/media.%(ext)s" "$YT_URL" \
-            || yt-dlp "${ARGS[@]}" $CK --extractor-args "youtube:player_client=web_embedded" --restrict-filenames --no-playlist -o "out/media.%(ext)s" "$YT_URL"
+          if [ "$MODE" = "audio" ]; then
+            yt-dlp -x --audio-format "$FORMAT" --audio-quality 320K \
+              --restrict-filenames --no-playlist -o "out/media.%(ext)s" "$YT_URL" \
+              || yt-dlp -x --audio-format "$FORMAT" --audio-quality 320K \
+              --extractor-args "youtube:player_client=web_embedded" \
+              --restrict-filenames --no-playlist -o "out/media.%(ext)s" "$YT_URL"
+          else
+            if [ -n "$H" ]; then FMT="bestvideo[height<=$H]+bestaudio/best[height<=$H]/best"
+            else FMT="bestvideo+bestaudio/best"; fi
+            yt-dlp -f "$FMT" --merge-output-format "$FORMAT" \
+              --restrict-filenames --no-playlist -o "out/media.%(ext)s" "$YT_URL" \
+              || yt-dlp -f "$FMT" --merge-output-format "$FORMAT" \
+              --extractor-args "youtube:player_client=web_embedded" \
+              --restrict-filenames --no-playlist -o "out/media.%(ext)s" "$YT_URL"
+          fi
 
       - name: إنشاء Release + result.json
-        if: env.YT_URL != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -94,17 +91,16 @@ jobs:
           SIZE=$(stat -c%s "out/$FILE")
           TITLE=$(yt-dlp --skip-download --print "%(title)s" "$YT_URL" 2>/dev/null || echo "$FILE")
           TAG="dl-$(date +%s)"
-          gh release create "$TAG" "out/$FILE" --title "ملف $TAG" --notes "تم التحميل تلقائياً"
+          gh release create "$TAG" "out/$FILE" --title "$TITLE" --notes "تم التحميل تلقائياً"
           DIRECT="https://github.com/$REPO/releases/download/$TAG/$FILE"
-          DATE=$(date -Iseconds)
-          python3 - "$FILE" "$SIZE" "$DIRECT" "$TITLE" "$DATE" <<'EOF'
+          TIMESTAMP=$(date +%s)000
+          python3 - "$FILE" "$SIZE" "$DIRECT" "$TITLE" "$TIMESTAMP" <<'EOF'
 import json,sys
-f,s,u,t,dt=sys.argv[1:6]
-json.dump({"title":t,"file":f,"size":int(s),"url":u,"date":dt},
+f,s,u,t,ts=sys.argv[1:6]
+json.dump({"title":t,"filename":f,"size":int(s),"size_mb":round(int(s)/1048576,2),"url":u,"timestamp":int(ts)},
           open("result.json","w"),ensure_ascii=False)
 EOF
           echo "🔗 الرابط المباشر: $DIRECT" >> $GITHUB_STEP_SUMMARY
-          cp result.json ./result.json
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
@@ -117,5 +113,5 @@ EOF
 
       - name: رابط الموقع
         run: |
-          echo "### ✅ موقعك المباشر:" >> $GITHUB_STEP_SUMMARY
+          echo "### ✅ موقعك:" >> $GITHUB_STEP_SUMMARY
           echo "**https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/**" >> $GITHUB_STEP_SUMMARY
